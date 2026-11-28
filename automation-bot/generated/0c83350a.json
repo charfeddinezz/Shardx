@@ -1,0 +1,30 @@
+{
+  "name": "generated-ee270b",
+  "version": "1",
+  "description": "تم إنشاء سيناريو أتمتة مبدئي.",
+  "type": "automation-project",
+  "intent": "navigate",
+  "vars": {
+    "url": "https://browserleaks.com/quic"
+  },
+  "secretsNeeded": [],
+  "entry": "b007",
+  "blocks": [
+    {
+      "kind": "click",
+      "label": "الصمة على بجواز الباص",
+      "params": {
+        "url": "https://browserleaks.com/quic"
+      },
+      "id": "b007",
+      "onError": "stop",
+      "next": null
+    }
+  ],
+  "engines": [
+    "launcher",
+    "sdk-python",
+    "sdk-node",
+    "wasm-module"
+  ]
+}

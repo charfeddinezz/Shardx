@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>شات بوت أتمتة ShardBrowser (محلي)</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", sans-serif; background: #0b0c10; color: #c5c6c7; }
+header { background: #1f2833; padding: 12px 20px; border-bottom: 1px solid #45a29e; position: sticky; top: 0; z-index: 10; }
+header h1 { margin: 0; font-size: 16px; color: #66fcf1; }
+#status { font-size: 12px; color: #45a29e; margin-top: 4px; }
+main { max-width: 900px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 1fr 360px; gap: 20px; }
+#chat { background: #161b22; border: 1px solid #30363d; border-radius: 10px; height: 70vh; display: flex; flex-direction: column; overflow: hidden; }
+#messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; line-height: 1.5; white-space: pre-wrap; }
+.msg.bot { background: #21262d; border: 1px solid #30363d; align-self: flex-start; color: #c9d1d9; }
+.msg.me { background: #238636; color: #fff; align-self: flex-end; }
+#form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid #30363d; }
+#input { flex: 1; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 10px 14px; border-radius: 8px; outline: none; }
+#input:focus { border-color: #45a29e; }
+button.send { background: #238636; border: none; color: #fff; padding: 0 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+button.send:hover { background: #2ea043; }
+button.send:disabled { opacity: 0.5; cursor: not-allowed; }
+.sidebar { display: flex; flex-direction: column; gap: 12px; }
+.card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; }
+.card h3 { margin: 0 0 10px 0; font-size: 14px; color: #58a6ff; }
+pre { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 10px; font-size: 12px; overflow: auto; max-height: 420px; }
+pre.json { color: #a5f3fc; }
+pre.code { color: #d2a8ff; }
+.actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+button.copy { background: #21262d; border: 1px solid #30363d; color: #c9d1d9; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+button.copy:hover { border-color: #45a29e; }
+a.download { display: inline-block; background: #238636; color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; margin-top: 6px; }
+a.download:hover { background: #2ea043; }
+.warn { color: #fb8532; font-size: 12px; margin-top: 8px; }
+.tiny { font-size: 11px; color: #8b949e; }
+</style>
+<body>
+<header>
+  <h1>🤖 شات بوت أتمتة ShardBrowser — محلي بالكامل</h1>
+  <div id="status">جارٍ التحقق من النموذج المحلي...</div>
+</header>
+<main>
+  <section id="chat">
+    <div id="messages"></div>
+    <form id="form">
+      <input id="input" placeholder="أكتب طلب الأتمتة بلغة طبيعية..." autocomplete="off">
+      <button class="send" id="send">إرسال</button>
+    </form>
+  </section>
+  <section class="sidebar">
+    <div class="card">
+      <h3>المخرج</h3>
+      <pre id="out" class="json">—</pre>
+      <div id="actions" class="actions"></div>
+      <a id="dl" class="download" style="display:none">تحميل ملف المشروع JSON</a>
+    </div>
+    <div class="card">
+      <h3>أمثلة</h3>
+      <ul class="tiny" style="margin:0; padding-left: 14px;">
+        <li>سجل دخول إلى example.com ثم التقط صورة للشاشة</li>
+        <li>امش على جميع صفحات المتجر واقرأ الأسعار</li>
+        <li>تحقق من البصمة على browserleaks.com/quic</li>
+        <li>املأ نموذج التسجيل وأرسله</li>
+      </ul>
+      <div class="warn">ملاحظة: المخرج يُحفظ في مجلد <code>generated/</code> ويمكن استيراده عبر <b>Automation &gt; Import project</b> في واجهةlauncher.</div>
+    </div>
+  </section>
+</main>
+<script>
+const status = document.getElementById('status');
+const messages = document.getElementById('messages');
+const form = document.getElementById('form');
+const input = document.getElementById('input');
+const send = document.getElementById('send');
+const out = document.getElementById('out');
+const actions = document.getElementById('actions');
+const dl = document.getElementById('dl');
+
+async function checkHealth() {
+  try {
+    const r = await fetch('/health');
+    const j = await r.json();
+    status.textContent = `الحالة: تعمل — نموذج محلي: ${j.ollama ? 'مقبول (' + (j.models.join(', ') || 'غير محمل') + ')' : 'غير متاح (يُستخدم القواعد المحلية)'}`;
+  } catch (e) {
+    status.textContent = 'البوت يعمل محلياً (بدون نموذج خارجي)';
+  }
+}
+checkHealth();
+
+function addMessage(text, cls) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + cls;
+  div.textContent = text;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+  return div;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function sendMessage() {
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  send.disabled = true;
+  addMessage(text, 'me');
+  const thinking = addMessage('جارٍ generación السيناريو محلياً...', 'bot');
+  try {
+    const r = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+    const j = await r.json();
+    thinking.remove();
+    addMessage(j.reply || 'تم الإنشاء.', 'bot');
+    out.textContent = JSON.stringify(j.project || null, null, 2);
+    actions.innerHTML = '';
+    if (j.python) {
+      const pre = document.createElement('pre');
+      pre.className = 'code';
+      pre.textContent = j.python;
+      actions.appendChild(pre);
+      const b = document.createElement('button');
+      b.className = 'copy';
+      b.textContent = 'نسخ كود بايثون';
+      b.onclick = () => { navigator.clipboard.writeText(j.python); };
+      actions.appendChild(b);
+    }
+    if (j.node) {
+      const pre = document.createElement('pre');
+      pre.className = 'code';
+      pre.textContent = j.node;
+      actions.appendChild(pre);
+      const b = document.createElement('button');
+      b.className = 'copy';
+      b.textContent = 'نسخ كود Node';
+      b.onclick = () => { navigator.clipboard.writeText(j.node); };
+      actions.appendChild(b);
+    }
+    if (j.files?.json) {
+      dl.style.display = 'inline-block';
+      dl.href = j.files.json;
+    }
+  } catch (e) {
+    thinking.remove();
+    addMessage('حدث خطأ أثناء الإنشاء محلياً: ' + String(e), 'bot');
+  } finally {
+    send.disabled = false;
+    input.focus();
+  }
+}
+
+form.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } });
+input.focus();
+</script>
+</body>
+</html>
